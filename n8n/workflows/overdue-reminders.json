@@ -1,0 +1,105 @@
+{
+  "name": "LendLoop — Daily overdue reminders",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "days", "daysInterval": 1 }] } },
+      "id": "f59ba2e8-e95a-46e5-a3e4-a090a391da01",
+      "name": "Every day",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 320]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('crypto');\nconst timestamp = String(Date.now());\nconst body = JSON.stringify({ runAt: Date.now() });\nconst signature = crypto.createHmac('sha256', $env.N8N_WEBHOOK_HMAC_SECRET).update(`${timestamp}.${body}`).digest('hex');\nreturn [{ json: { timestamp, signature, body } }];"
+      },
+      "id": "76a9a1e1-3047-43cc-94a0-4abc4e2fc702",
+      "name": "Sign overdue fetch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL + '/n8n/overdue-loans' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [
+          { "name": "content-type", "value": "application/json" },
+          { "name": "x-lendloop-timestamp", "value": "={{ $json.timestamp }}" },
+          { "name": "x-lendloop-signature", "value": "={{ $json.signature }}" }
+        ] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": { "response": { "response": { "neverError": false } } }
+      },
+      "id": "cefc8ab1-f024-45fa-b653-2a612b442903",
+      "name": "Fetch overdue loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 320],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": { "fieldToSplitOut": "loans", "options": {} },
+      "id": "183f0c31-f814-4f5c-82f2-bb9ef1475504",
+      "name": "One item per overdue loan",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [920, 320]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const loan = $input.item.json;\n// Mock delivery is visible in this execution. Connect an email node here for a real reminder channel.\nconst result = loan.borrowerEmail ? 'sent' : 'failed';\nconst detail = loan.borrowerEmail ? `Mock reminder logged for ${loan.borrowerEmail}; configure a delivery node for production.` : 'No borrower email is available.';\nconst payload = { eventKey: loan.eventKey, loanId: loan.loanId, result, detail };\nconst timestamp = String(Date.now());\nconst body = JSON.stringify(payload);\nconst signature = require('crypto').createHmac('sha256', $env.N8N_WEBHOOK_HMAC_SECRET).update(`${timestamp}.${body}`).digest('hex');\nreturn { json: { timestamp, signature, body, eventKey: loan.eventKey, result } };"
+      },
+      "id": "a51aeb26-fb3a-46f3-a798-5e0c016f6305",
+      "name": "Log reminder and sign write-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL + '/n8n/reminder-result' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [
+          { "name": "content-type", "value": "application/json" },
+          { "name": "x-lendloop-timestamp", "value": "={{ $json.timestamp }}" },
+          { "name": "x-lendloop-signature", "value": "={{ $json.signature }}" }
+        ] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": { "response": { "response": { "neverError": false } } }
+      },
+      "id": "f5a94cf0-999e-4f42-881f-30d90fdd7d06",
+      "name": "Write reminder status to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1400, 320],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Every day": { "main": [[{ "node": "Sign overdue fetch", "type": "main", "index": 0 }]] },
+    "Sign overdue fetch": { "main": [[{ "node": "Fetch overdue loans", "type": "main", "index": 0 }]] },
+    "Fetch overdue loans": { "main": [[{ "node": "One item per overdue loan", "type": "main", "index": 0 }]] },
+    "One item per overdue loan": { "main": [[{ "node": "Log reminder and sign write-back", "type": "main", "index": 0 }]] },
+    "Log reminder and sign write-back": { "main": [[{ "node": "Write reminder status to Convex", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true, "saveExecutionProgress": true },
+  "versionId": "cbd21d3f-7e96-44f5-993b-e8fed5ec7a07",
+  "meta": { "templateCredsSetupCompleted": false },
+  "tags": []
+}

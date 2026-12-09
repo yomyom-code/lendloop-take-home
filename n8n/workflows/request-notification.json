@@ -1,0 +1,63 @@
+{
+  "name": "LendLoop — Signed request notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-request",
+        "responseMode": "responseNode",
+        "options": { "rawBody": false }
+      },
+      "id": "2a1e1b18-1c83-4a3a-bbb0-a95b6d1baf01",
+      "name": "Request webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "lendloop-request"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('crypto');\nconst input = $input.first().json;\nconst body = input.body ?? input;\nconst headers = input.headers ?? {};\nconst timestamp = String(headers['x-lendloop-timestamp'] ?? '');\nconst supplied = String(headers['x-lendloop-signature'] ?? '').toLowerCase();\nconst secret = $env.N8N_WEBHOOK_HMAC_SECRET;\nif (!secret || !/^\\d{10,13}$/.test(timestamp)) throw new Error('Missing HMAC configuration or timestamp');\nconst timestampMs = timestamp.length === 10 ? Number(timestamp) * 1000 : Number(timestamp);\nif (Math.abs(Date.now() - timestampMs) > 300000) throw new Error('Expired webhook timestamp');\nconst canonical = JSON.stringify(body);\nconst expected = crypto.createHmac('sha256', secret).update(`${timestamp}.${canonical}`).digest('hex');\nconst left = Buffer.from(expected, 'hex'); const right = Buffer.from(supplied, 'hex');\nif (left.length !== right.length || !crypto.timingSafeEqual(left, right)) throw new Error('Invalid LendLoop webhook signature');\nif (!body.eventId || !body.eventType) throw new Error('Missing event identity');\nreturn [{ json: { ...body, verified: true } }];"
+      },
+      "id": "fe8eb261-a448-4c27-82d0-cd23b1d6cb02",
+      "name": "Verify HMAC and timestamp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const event = $input.first().json;\n// Demo notification: the execution output is the mock delivery log. Add an email/Slack node here for a real channel.\nconst recipient = event.recipientEmail || 'recipient email unavailable';\nreturn [{ json: { eventId: event.eventId, eventType: event.eventType, delivery: 'mock_logged', recipient, message: `${event.toolName ?? 'A tool'}: ${event.eventType.replace('request.', '').replace('.', ' ')}.`, loggedAt: new Date().toISOString() } }];"
+      },
+      "id": "f1cbd935-7831-4d76-8378-5858cc38d203",
+      "name": "Log mock notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [710, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, eventId: $json.eventId, delivery: $json.delivery }) }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "5cab8dd2-72a5-4767-8888-4135fa1c3704",
+      "name": "Acknowledge request event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [950, 300]
+    }
+  ],
+  "connections": {
+    "Request webhook": { "main": [[{ "node": "Verify HMAC and timestamp", "type": "main", "index": 0 }]] },
+    "Verify HMAC and timestamp": { "main": [[{ "node": "Log mock notification", "type": "main", "index": 0 }]] },
+    "Log mock notification": { "main": [[{ "node": "Acknowledge request event", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true, "saveExecutionProgress": true },
+  "versionId": "9a11b82d-f7b9-4c9a-8cde-2f6c82e2ac01",
+  "meta": { "templateCredsSetupCompleted": false },
+  "tags": []
+}

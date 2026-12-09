@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+dist/
+.env*
+!.env.example
+.convex/
+.npm-cache/
+coverage/
+.DS_Store
+n8n-data/
+*.log
+*.tsbuildinfo

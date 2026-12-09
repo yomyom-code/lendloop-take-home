@@ -1,0 +1,30 @@
+{
+  "name": "LendLoop — Automation error visibility",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0878b732-4200-4f26-b7ba-50e0dd94a901",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [260, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const error = $input.first().json;\n// The Error Trigger execution is retained in n8n's execution history for operator review.\nreturn [{ json: { alert: 'LendLoop automation failed', workflow: error.workflow?.name ?? 'unknown', executionId: error.execution?.id ?? 'unknown', lastNode: error.execution?.lastNodeExecuted ?? 'unknown', message: error.execution?.error?.message ?? 'See full execution details in n8n', capturedAt: new Date().toISOString() } }];"
+      },
+      "id": "34dc8966-a0ae-4229-a087-d39af57a3902",
+      "name": "Create visible error summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 300]
+    }
+  ],
+  "connections": { "On workflow error": { "main": [[{ "node": "Create visible error summary", "type": "main", "index": 0 }]] } },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true, "saveExecutionProgress": true },
+  "versionId": "d9e5304d-f2dd-4f0f-9315-e3a332a1cf03",
+  "meta": { "templateCredsSetupCompleted": false },
+  "tags": []
+}
